@@ -203,3 +203,65 @@ struct DevToolCacheEnvironment: Sendable {
         return String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
     }
 }
+
+/// Scans active developer workspaces to protect in-use Gradle versions
+/// and locate large WordPress backup archives (`.wpress`, WPvivid `.zip`).
+enum ProjectAwareScanner {
+    /// Returns Gradle versions referenced by `gradle-wrapper.properties` under `roots`.
+    static func activeGradleVersions(in roots: [URL]) -> Set<String> {
+        var versions: Set<String> = []
+        let fm = FileManager.default
+        let pattern = #"gradle-([0-9]+(?:\.[0-9]+)+)"#
+        let regex = try? NSRegularExpression(pattern: pattern)
+
+        for root in roots where fm.fileExists(atPath: root.path) {
+            guard let enumerator = fm.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.isRegularFileKey],
+                options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            ) else { continue }
+
+            for case let fileURL as URL in enumerator {
+                guard fileURL.lastPathComponent == "gradle-wrapper.properties",
+                      let content = try? String(contentsOf: fileURL, encoding: .utf8),
+                      let regex else { continue }
+                let range = NSRange(content.startIndex..., in: content)
+                for match in regex.matches(in: content, range: range) {
+                    if let verRange = Range(match.range(at: 1), in: content) {
+                        versions.insert(String(content[verRange]))
+                    }
+                }
+            }
+        }
+        return versions
+    }
+
+    /// True when `path` belongs to an active Gradle version cache or shared `modules-2`.
+    static func isProtectedGradleCache(path: String, activeVersions: Set<String>) -> Bool {
+        guard path.contains("/.gradle/caches/") else { return false }
+        if path.contains("/.gradle/caches/modules-2") { return true }
+        return activeVersions.contains { path.contains("/.gradle/caches/\($0)") }
+    }
+
+    /// Finds WordPress backup archives (`.wpress`, `*wpvivid*.zip`) in user folders.
+    static func findWordPressBackups(in roots: [URL]) -> [URL] {
+        var results: [URL] = []
+        let fm = FileManager.default
+
+        for root in roots where fm.fileExists(atPath: root.path) {
+            guard let enumerator = fm.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.isRegularFileKey],
+                options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            ) else { continue }
+
+            for case let fileURL as URL in enumerator {
+                let name = fileURL.lastPathComponent.lowercased()
+                if name.hasSuffix(".wpress") || (name.contains("wpvivid") && name.hasSuffix(".zip")) {
+                    results.append(fileURL)
+                }
+            }
+        }
+        return results
+    }
+}
