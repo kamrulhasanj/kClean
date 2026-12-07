@@ -356,6 +356,14 @@ struct DashboardView: View {
                 }
             }
             Spacer(minLength: 4)
+            Button("Select Offline-Safe") {
+                for item in review.visible {
+                    appState.cleanupRowSelection.setSelected(item.isOfflineSafe, for: item)
+                }
+            }
+            .disabled(loading || review.visible.isEmpty)
+            .help("Select only caches that won't require re-downloading dev dependencies")
+            .accessibilityIdentifier("dashboard.selectOfflineSafe")
             if !review.selected.isEmpty {
                 Button("Deselect All") {
                     for item in review.selected {

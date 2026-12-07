@@ -179,6 +179,21 @@ struct CleanableItem: Identifiable, Hashable {
         path.isEmpty || path.hasPrefix(Self.simctlRuntimePathPrefix)
     }
 
+    /// True if deleting this item will not require re-downloading developer
+    /// dependencies (Gradle, npm, pub-cache, Homebrew, Rust targets, etc.).
+    var isOfflineSafe: Bool {
+        let lowerPath = path.lowercased()
+        let lowerName = name.lowercased()
+        let redownloadMarkers = [
+            ".gradle", ".pub-cache", ".npm", ".cargo", ".rustup",
+            "node_modules", "homebrew", "gradle", "dart pub", "npm cache"
+        ]
+        if redownloadMarkers.contains(where: { lowerPath.contains($0) || lowerName.contains($0) }) {
+            return false
+        }
+        return !selectOnlyByHand
+    }
+
     var simctlRuntimeIdentifier: String? {
         guard path.hasPrefix(Self.simctlRuntimePathPrefix) else { return nil }
         let id = String(path.dropFirst(Self.simctlRuntimePathPrefix.count))
