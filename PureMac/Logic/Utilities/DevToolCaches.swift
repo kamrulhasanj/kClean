@@ -265,3 +265,46 @@ enum ProjectAwareScanner {
         return results
     }
 }
+
+/// Identifies stale applications (via Spotlight `kMDItemLastUsedDate`)
+/// and orphaned `Application Support` folders from uninstalled apps.
+enum AppIntelligenceScanner {
+    /// Returns apps in `appDirs` that have never been opened or were last used
+    /// more than `unusedForDays` days ago.
+    static func staleApps(in appDirs: [URL], unusedForDays: Int = 180) -> [(url: URL, lastUsed: Date?)] {
+        let fm = FileManager.default
+        let cutoff = Calendar.current.date(byAdding: .day, value: -unusedForDays, to: Date()) ?? Date()
+        var results: [(URL, Date?)] = []
+
+        for dir in appDirs where fm.fileExists(atPath: dir.path) {
+            guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { continue }
+            for url in items where url.pathExtension == "app" {
+                let mdItem = MDItemCreateWithURL(kCFAllocatorDefault, url as CFURL)
+                let lastUsed = mdItem.flatMap { MDItemCopyAttribute($0, kMDItemLastUsedDate) as? Date }
+                if lastUsed == nil || (lastUsed! < cutoff) {
+                    results.append((url, lastUsed))
+                }
+            }
+        }
+        return results
+    }
+
+    /// Returns non-Apple folders in `supportDir` whose names do not match any installed app.
+    static func orphanedSupportFolders(supportDir: URL, installedAppNames: Set<String>) -> [URL] {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: supportDir, includingPropertiesForKeys: [.isDirectoryKey]) else {
+            return []
+        }
+        let normalizedInstalled = Set(installedAppNames.map { $0.lowercased() })
+        return items.filter { url in
+            let name = url.lastPathComponent
+            let lower = name.lowercased()
+            if lower.hasPrefix("com.apple.") || lower == "apple" || lower == "crashreporter" {
+                return false
+            }
+            let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            guard isDir else { return false }
+            return !normalizedInstalled.contains { lower.contains($0) || $0.contains(lower) }
+        }
+    }
+}
