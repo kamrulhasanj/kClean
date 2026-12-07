@@ -1,4 +1,5 @@
 import Foundation
+import CoreServices
 
 /// The "Dev Tool Caches" category: one row per cache root of a developer tool.
 ///
