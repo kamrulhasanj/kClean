@@ -357,26 +357,21 @@ struct DashboardView: View {
             }
             Spacer(minLength: 4)
             Button("Select Offline-Safe") {
-                for item in review.visible {
-                    appState.cleanupRowSelection.setSelected(item.isOfflineSafe, for: item)
-                }
+                appState.setSelection(true, for: review.visible.filter(\.isOfflineSafe))
+                appState.setSelection(false, for: review.visible.filter { !$0.isOfflineSafe })
             }
             .disabled(loading || review.visible.isEmpty)
             .help("Select only caches that won't require re-downloading dev dependencies")
             .accessibilityIdentifier("dashboard.selectOfflineSafe")
             if !review.selected.isEmpty {
                 Button("Deselect All") {
-                    for item in review.selected {
-                        appState.cleanupRowSelection.setSelected(false, for: item)
-                    }
+                    appState.setSelection(false, for: review.selected)
                 }
                 .disabled(loading)
                 .accessibilityIdentifier("dashboard.deselectAll")
             } else if !review.visible.isEmpty {
                 Button("Select All") {
-                    for item in review.visible {
-                        appState.cleanupRowSelection.setSelected(true, for: item)
-                    }
+                    appState.setSelection(true, for: review.visible)
                 }
                 .disabled(loading)
                 .accessibilityIdentifier("dashboard.selectAll")
