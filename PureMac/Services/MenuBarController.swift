@@ -43,7 +43,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
         // Persist the user's show/hide choice and ensure the item is requested
         // visible (it defaults hidden when restored from a prior autosave state).
-        statusItem.autosaveName = "PureMacSystemMonitor"
+        statusItem.autosaveName = "kCleanSystemMonitor"
         statusItem.isVisible = true
 
         monitor.start(owner: monitorOwner)
@@ -83,7 +83,29 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     private func updateTitle() {
         guard let button = statusItem.button else { return }
-        button.title = " \(Int((monitor.cpuUsage * 100).rounded()))%"
+        if let attrs = try? FileManager.default.attributesOfFileSystem(forPath: "/"),
+           let freeBytes = attrs[.systemFreeSize] as? Int64 {
+            let formatted = ByteCountFormatter.string(fromByteCount: freeBytes, countStyle: .file)
+            button.title = " \(formatted) free"
+        } else {
+            button.title = " \(Int((monitor.cpuUsage * 100).rounded()))%"
+        }
+    }
+
+    /// 1-click safe cleanup for Chrome & Brave browser caches (offline-safe).
+    @objc func cleanBrowserCaches() {
+        let fm = FileManager.default
+        let cachesDir = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches")
+        let targets = ["Google", "BraveSoftware", "com.brave.Browser"]
+        for target in targets {
+            let dir = cachesDir.appendingPathComponent(target)
+            if let contents = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+                for item in contents {
+                    try? fm.removeItem(at: item)
+                }
+            }
+        }
+        updateTitle()
     }
 
     @objc private func togglePopover() {
